@@ -2,7 +2,9 @@ module IgnoreList where
 
 import Data.ByteString.Lazy (LazyByteString)
 import Data.List.Extra qualified as List
+import Data.Version (showVersion)
 import Language.Haskell.Syntax.Module.Name (mkModuleName)
+import System.Info (fullCompilerVersion, os)
 import System.Process.Typed qualified as Process
 import Test.Tasty
 import Test.Tasty.Golden
@@ -23,9 +25,13 @@ spec = testGroup "Ignore list"
   [ goldenVsStringDiff
         "User-supplied ignore list"
         diffCmd
-        "test/golden/vector-expected-api.txt"
+        expectedApiPath
         generateVectorAPIWithIgnoreList
   ]
+
+expectedApiPath :: FilePath
+expectedApiPath =
+  "test/golden/vector-expected-api-" <> os <> "-" <> showVersion fullCompilerVersion <> ".txt"
 
 generateVectorAPIWithIgnoreList :: IO LazyByteString
 generateVectorAPIWithIgnoreList = do
