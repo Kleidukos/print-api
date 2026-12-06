@@ -101,7 +101,6 @@ run root mIgnoreList usePublicOnly packageName = handle reportLibraryNotFound $ 
       rendered <- computePackageAPI usePublicOnly root userIgnoredModules packageName
       liftIO $ putStrLn rendered
 
--- | GHC does not know a library with the given package name.
 newtype LibraryNotFound = LibraryNotFound String
   deriving stock (Eq, Show)
 
@@ -109,14 +108,13 @@ instance Exception LibraryNotFound where
   displayException (LibraryNotFound packageName) =
     List.intercalate
       "\n"
-      [ "print-api: no library found for the package '" <> packageName <> "'."
+      [ "print-api: no library found for the package '" ++ packageName ++ "'."
       , "Possible causes:"
       , "  * The package has no library. A package that contains only executables has no API."
       , "  * The package is not built. Run `cabal build --write-ghc-environment-files=alwaysu, then run print-api in the directory of the package."
       , "  * The package name is not correct."
       ]
 
--- | Print the message without a call stack, then stop with an error code.
 reportLibraryNotFound :: LibraryNotFound -> IO a
 reportLibraryNotFound exception = do
   System.hPutStrLn System.stderr (displayException exception)
