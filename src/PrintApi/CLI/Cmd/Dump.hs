@@ -204,16 +204,16 @@ reportInstances = do
   hsc_env <- getSession
   eps <- liftIO $ hscEPS hsc_env
   let instances = eps_inst_env eps
-  pure $
-    vcat $
-      [ text ""
+  pure
+    $ vcat
+    $ [ text ""
       , text ""
       , text "-- Instances:"
       ]
-        ++ [ ppr inst
-           | inst <- List.sortBy compareInstances (instEnvElts instances)
-           , not $ ignoredInstance inst
-           ]
+      ++ [ ppr inst
+         | inst <- List.sortBy compareInstances (instEnvElts instances)
+         , not $ ignoredInstance inst
+         ]
 
 compareInstances :: ClsInst -> ClsInst -> Ordering
 compareInstances inst1 inst2 =

@@ -22,6 +22,7 @@ common extensions
     DeriveAnyClass
     DerivingVia
     DuplicateRecordFields
+    ImportQualifiedPost
     LambdaCase
     NoStarIsType
     OverloadedRecordDot
@@ -30,7 +31,6 @@ common extensions
     RecordWildCards
     StrictData
     TypeFamilies
-    ImportQualifiedPost
 
   default-language: GHC2021
 
@@ -87,9 +87,7 @@ library
 
   if impl(ghc ==9.14.1)
     hs-source-dirs: compat/9.14.1
-
   other-modules: Paths_print_api
-
   autogen-modules: Paths_print_api
   -- cabal-gild: discover src/
   exposed-modules:
@@ -128,12 +126,11 @@ executable print-api
   default-language: GHC2021
 
 executable print-api-9.10.3
-  import:  print-api-common
+  import: print-api-common
   main-is: Main.hs
 
   if impl(ghc ==9.10.3)
     buildable: True
-
   else
     buildable: False
 
