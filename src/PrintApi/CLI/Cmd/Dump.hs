@@ -17,7 +17,8 @@ module PrintApi.CLI.Cmd.Dump
   ) where
 
 import Control.Monad.IO.Class
-import Data.Function (on, (&))
+import Data.Function ((&))
+import Data.Functor ((<&>))
 import Data.List qualified as List
 import Data.List.Extra qualified as List
 import Data.Maybe
@@ -39,10 +40,10 @@ import GHC
   , runGhc
   , setProgramDynFlags
   )
-import GHC.Compat as Compat
 import GHC.Core.Class (classMinimalDef)
 import GHC.Core.InstEnv (ClsInst, instEnvElts, instanceHead)
 import GHC.Data.FastString (fsLit)
+import GHC.Driver.DynFlags (PackageArg (..))
 import GHC.Driver.Env (hscEPS, hsc_units)
 import GHC.Driver.Monad (Ghc, getSession, getSessionDynFlags)
 import GHC.Driver.Ppr (showSDocForUser)
@@ -54,9 +55,9 @@ import GHC.Types.SrcLoc (Located, noLoc, unLoc)
 import GHC.Types.TyThing (TyThing (..), tyThingParent_maybe)
 import GHC.Types.TyThing.Ppr (pprTyThing)
 import GHC.Unit.External (eps_inst_env)
-import GHC.Unit.Info (PackageName (..), UnitInfo, unitExposedModules, unitId)
+import GHC.Unit.Info (PackageName (..), UnitInfo, unitExposedModules, unitId, unitPackageName)
 import GHC.Unit.Module (ModuleName, mkModuleName)
-import GHC.Unit.State (lookupPackageName, lookupUnitId)
+import GHC.Unit.State (explicitUnits, lookupPackageName, lookupUnit, lookupUnitId)
 import GHC.Unit.Types (UnitId)
 import GHC.Utils.Logger (HasLogger (..))
 import GHC.Utils.Outputable
@@ -71,12 +72,12 @@ import GHC.Utils.Outputable
   , withUserStyle
   )
 import System.IO qualified as System
+import System.OsPath (OsPath)
 import System.OsPath qualified as OsPath
 import Prelude hiding ((<>))
 
-import Data.Functor ((<&>))
+import GHC.Compat as Compat
 import PrintApi.IgnoredDeclarations
-import System.OsPath (OsPath)
 
 run
   :: FilePath
@@ -121,12 +122,33 @@ computePackageAPI usePublicOnly root userIgnoredModules packageName = runGhc (Ju
 
   _ <- setProgramDynFlags dflags
   unit_state <- hsc_units <$> getSession
-  unitId <- case lookupPackageName unit_state (PackageName $ fsLit packageName) of
-    Just unitId -> pure unitId
-    Nothing -> fail "failed to find package"
-  unitInfo <- case lookupUnitId unit_state unitId of
-    Just unitInfo -> pure unitInfo
-    Nothing -> fail "unknown package"
+  let wantedName = PackageName $ fsLit packageName
+      -- The package databases can hold several units with the same package
+      -- name (for example the local build and other versions in the cabal
+      -- store). 'lookupPackageName' returns an arbitrary one of them, and
+      -- `-package=NAME` exposes the newest one, which is not always the
+      -- local build. The GHC env file exposes the local build by
+      -- its unit id, so units exposed by id come first.
+      explicitUnitInfos =
+        [ (arg, info)
+        | (unit, arg) <- explicitUnits unit_state
+        , Just info <- [lookupUnit unit_state unit]
+        , unitPackageName info == wantedName
+        ]
+      isExposedById = \case
+        (Just (UnitIdArg _), _) -> True
+        _ -> False
+      (exposedById, exposedByName) = List.partition isExposedById explicitUnitInfos
+      exposedUnitInfos = map snd (exposedById ++ exposedByName)
+  unitInfo <- case exposedUnitInfos of
+    info : _ -> pure info
+    [] -> do
+      unitId <- case lookupPackageName unit_state wantedName of
+        Just unitId -> pure unitId
+        Nothing -> fail "failed to find package"
+      case lookupUnitId unit_state unitId of
+        Just info -> pure info
+        Nothing -> fail "unknown package"
 
   decls_doc <- reportUnitDecls usePublicOnly userIgnoredModules unitInfo
   insts_doc <- reportInstances
@@ -169,7 +191,10 @@ extractModuleDeclarations :: Module -> ModuleInfo -> Ghc SDoc
 extractModuleDeclarations modl mod_info = do
   name_ppr_ctx <- Compat.mkNamePprCtxForModule modl mod_info
   let names = modInfoExports mod_info
-  let sorted_names = List.sortBy (compare `on` nameOccName) names
+  -- A name may appear several times in the export list (e.g. a pattern synonym
+  -- exported both standalone and bundled with its type), which would otherwise
+  -- render the same declaration twice. See issue #44.
+  let sorted_names = List.sortOn nameOccName $ List.nubOrdBy stableNameCmp names
   things <-
     sorted_names
       & mapM lookupName
@@ -201,16 +226,16 @@ reportInstances = do
   hsc_env <- getSession
   eps <- liftIO $ hscEPS hsc_env
   let instances = eps_inst_env eps
-  pure $
-    vcat $
-      [ text ""
+  pure
+    $ vcat
+    $ [ text ""
       , text ""
       , text "-- Instances:"
       ]
-        ++ [ ppr inst
-           | inst <- List.sortBy compareInstances (instEnvElts instances)
-           , not $ ignoredInstance inst
-           ]
+      ++ [ ppr inst
+         | inst <- List.sortBy compareInstances (instEnvElts instances)
+         , not $ ignoredInstance inst
+         ]
 
 compareInstances :: ClsInst -> ClsInst -> Ordering
 compareInstances inst1 inst2 =
