@@ -87,7 +87,10 @@ library
 
   if impl(ghc ==9.14.1)
     hs-source-dirs: compat/9.14.1
-  other-modules: Paths_print_api
+  other-modules:
+    GHC.Compat
+    Paths_print_api
+
   autogen-modules: Paths_print_api
   -- cabal-gild: discover src/
   exposed-modules:

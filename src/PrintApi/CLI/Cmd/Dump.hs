@@ -40,7 +40,6 @@ import GHC
   , runGhc
   , setProgramDynFlags
   )
-import GHC.Compat as Compat
 import GHC.Core.Class (classMinimalDef)
 import GHC.Core.InstEnv (ClsInst, instEnvElts, instanceHead)
 import GHC.Data.FastString (fsLit)
@@ -76,6 +75,7 @@ import System.OsPath (OsPath)
 import System.OsPath qualified as OsPath
 import Prelude hiding ((<>))
 
+import GHC.Compat as Compat
 import PrintApi.IgnoredDeclarations
 
 run
