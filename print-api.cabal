@@ -11,10 +11,10 @@ maintainer: hecate+github@glitchbra.in
 copyright: © 2023 Ben Gamari, 2024 Hécate Kleidukos
 extra-source-files:
   compat/9.10.3/GHC/Compat.hs
-  compat/9.12.2/GHC/Compat.hs
-  compat/9.14.1/GHC/Compat.hs
+  compat/9.12.4/GHC/Compat.hs
+  compat/9.14.2/GHC/Compat.hs
 
-tested-with: ghc ==9.10.3 || ==9.12.2 || ==9.14.1
+tested-with: ghc ==9.10.3 || ==9.12.4 || ==9.14.2
 
 common extensions
   default-extensions:
@@ -82,11 +82,11 @@ library
   if impl(ghc ==9.10.3)
     hs-source-dirs: compat/9.10.3
 
-  if impl(ghc ==9.12.2)
-    hs-source-dirs: compat/9.12.2
+  if impl(ghc ==9.12.4)
+    hs-source-dirs: compat/9.12.4
 
-  if impl(ghc ==9.14.1)
-    hs-source-dirs: compat/9.14.1
+  if impl(ghc ==9.14.2)
+    hs-source-dirs: compat/9.14.2
   other-modules:
     GHC.Compat
     Paths_print_api
@@ -137,20 +137,20 @@ executable print-api-9.10.3
   else
     buildable: False
 
-executable print-api-9.12.2
+executable print-api-9.12.4
   import: print-api-common
   main-is: Main.hs
 
-  if impl(ghc ==9.12.2)
+  if impl(ghc ==9.12.4)
     buildable: True
   else
     buildable: False
 
-executable print-api-9.14.1
+executable print-api-9.14.2
   import: print-api-common
   main-is: Main.hs
 
-  if impl(ghc ==9.14.1)
+  if impl(ghc ==9.14.2)
     buildable: True
   else
     buildable: False

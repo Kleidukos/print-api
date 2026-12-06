@@ -1,4 +1,4 @@
--- GHC 9.12.2 compatibility
+-- GHC 9.12.4 compatibility
 module GHC.Compat
   ( GHC.mkNamePprCtxForModule
   , mkShowSub

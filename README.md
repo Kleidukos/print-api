@@ -11,8 +11,8 @@ Binaries for the following operating systems and GHC are provided:
 
 | GHC / OS | Ubuntu 22.04 (glibc) | Alpine 3.20 (musl) | macOS 14  |
 |---|---|---|---|
-| 9.14.1 | ✅ | ✅ | ✅ |
-| 9.12.2 | ✅ | ✅ | ✅ |
+| 9.14.2 | ✅ | ✅ | ✅ |
+| 9.12.4 | ✅ | ✅ | ✅ |
 | 9.10.3 | ✅ | ✅ | ✅ |
 
 ### Releases
