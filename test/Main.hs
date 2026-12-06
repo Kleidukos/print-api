@@ -7,6 +7,7 @@ import Test.Tasty.Runners.Reporter qualified as Reporter
 
 import DuplicateExports qualified
 import IgnoreList qualified
+import NoLibrary qualified
 
 main :: IO ()
 main = do
@@ -24,4 +25,5 @@ specs :: [TestTree]
 specs =
   [ IgnoreList.spec
   , DuplicateExports.spec
+  , NoLibrary.spec
   ]

@@ -1,0 +1,14 @@
+cabal-version:      3.0
+name:               exe-only
+version:            0.1.0.0
+synopsis:           Fixture with an executable and no library.
+license:            BSD-3-Clause
+author:             print-api test suite
+maintainer:         hecate+github@glitchbra.in
+build-type:         Simple
+
+executable exe-only
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:    base
+  default-language: GHC2021

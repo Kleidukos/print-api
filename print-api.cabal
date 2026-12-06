@@ -166,6 +166,7 @@ test-suite print-api-test
   other-modules:
     DuplicateExports
     IgnoreList
+    NoLibrary
     Utils
 
   build-depends:
