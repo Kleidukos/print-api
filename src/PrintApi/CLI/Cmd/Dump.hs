@@ -14,8 +14,10 @@
 module PrintApi.CLI.Cmd.Dump
   ( run
   , computePackageAPI
+  , LibraryNotFound (..)
   ) where
 
+import Control.Exception (Exception (..), handle, throwIO)
 import Control.Monad.IO.Class
 import Data.Function ((&))
 import Data.Functor ((<&>))
@@ -71,6 +73,7 @@ import GHC.Utils.Outputable
   , nest
   , withUserStyle
   )
+import System.Exit (exitFailure)
 import System.IO qualified as System
 import System.OsPath (OsPath)
 import System.OsPath qualified as OsPath
@@ -85,7 +88,7 @@ run
   -> Bool
   -> String
   -> IO ()
-run root mIgnoreList usePublicOnly packageName = do
+run root mIgnoreList usePublicOnly packageName = handle reportLibraryNotFound $ do
   case mIgnoreList of
     Nothing -> do
       rendered <- computePackageAPI usePublicOnly root [] packageName
@@ -98,6 +101,25 @@ run root mIgnoreList usePublicOnly packageName = do
       rendered <- computePackageAPI usePublicOnly root userIgnoredModules packageName
       liftIO $ putStrLn rendered
 
+newtype LibraryNotFound = LibraryNotFound String
+  deriving stock (Eq, Show)
+
+instance Exception LibraryNotFound where
+  displayException (LibraryNotFound packageName) =
+    List.intercalate
+      "\n"
+      [ "print-api: no library found for the package '" ++ packageName ++ "'."
+      , "Possible causes:"
+      , "  * The package has no library. A package that contains only executables has no API."
+      , "  * The package is not built. Run `cabal build --write-ghc-environment-files=alwaysu, then run print-api in the directory of the package."
+      , "  * The package name is not correct."
+      ]
+
+reportLibraryNotFound :: LibraryNotFound -> IO a
+reportLibraryNotFound exception = do
+  System.hPutStrLn System.stderr (displayException exception)
+  exitFailure
+
 computePackageAPI
   :: Bool
   -> FilePath
@@ -105,41 +127,51 @@ computePackageAPI
   -> String
   -> IO String
 computePackageAPI usePublicOnly root userIgnoredModules packageName = runGhc (Just root) $ do
-  let args :: [Located String] =
-        map
-          noLoc
-          [ "-package=" ++ packageName
-          , "-dppr-cols=1000"
-          , "-fprint-explicit-runtime-reps"
-          , "-fprint-explicit-foralls"
-          ]
-  dflags <- do
-    dflags <- getSessionDynFlags
-    logger <- getLogger
-    (dflags', _fileish_args, _dynamicFlagWarnings) <-
-      GHC.parseDynamicFlags logger dflags args
-    pure dflags'
-
-  _ <- setProgramDynFlags dflags
-  unit_state <- hsc_units <$> getSession
-  let wantedName = PackageName $ fsLit packageName
-      -- The package databases can hold several units with the same package
-      -- name (for example the local build and other versions in the cabal
-      -- store). 'lookupPackageName' returns an arbitrary one of them, and
-      -- `-package=NAME` exposes the newest one, which is not always the
-      -- local build. The GHC env file exposes the local build by
-      -- its unit id, so units exposed by id come first.
-      explicitUnitInfos =
-        [ (arg, info)
-        | (unit, arg) <- explicitUnits unit_state
-        , Just info <- [lookupUnit unit_state unit]
-        , unitPackageName info == wantedName
+  let baseFlags =
+        [ "-dppr-cols=1000"
+        , "-fprint-explicit-runtime-reps"
+        , "-fprint-explicit-foralls"
         ]
-      isExposedById = \case
-        (Just (UnitIdArg _), _) -> True
-        _ -> False
-      (exposedById, exposedByName) = List.partition isExposedById explicitUnitInfos
-      exposedUnitInfos = map snd (exposedById ++ exposedByName)
+      applyFlags :: [String] -> Ghc ()
+      applyFlags flags = do
+        dflags <- getSessionDynFlags
+        logger <- getLogger
+        (dflags', _fileish_args, _dynamicFlagWarnings) <-
+          GHC.parseDynamicFlags logger dflags (map noLoc flags :: [Located String])
+        _ <- setProgramDynFlags dflags'
+        pure ()
+      wantedName = PackageName $ fsLit packageName
+
+  -- GHC stops with "cannot satisfy -package" when no unit has the package
+  -- name. Thus the first step is to load the package databases without the
+  -- `-package` flag, and to make sure that the package is there.
+  applyFlags baseFlags
+  knownUnits <- hsc_units <$> getSession
+  case lookupPackageName knownUnits wantedName of
+    Nothing -> liftIO $ throwIO $ LibraryNotFound packageName
+    Just _ -> pure ()
+
+  applyFlags ["-package=" ++ packageName]
+  dflags <- getSessionDynFlags
+  unit_state <- hsc_units <$> getSession
+  let
+    -- The package databases can hold several units with the same package
+    -- name (for example the local build and other versions in the cabal
+    -- store). 'lookupPackageName' returns an arbitrary one of them, and
+    -- `-package=NAME` exposes the newest one, which is not always the
+    -- local build. The GHC env file exposes the local build by
+    -- its unit id, so units exposed by id come first.
+    explicitUnitInfos =
+      [ (arg, info)
+      | (unit, arg) <- explicitUnits unit_state
+      , Just info <- [lookupUnit unit_state unit]
+      , unitPackageName info == wantedName
+      ]
+    isExposedById = \case
+      (Just (UnitIdArg _), _) -> True
+      _ -> False
+    (exposedById, exposedByName) = List.partition isExposedById explicitUnitInfos
+    exposedUnitInfos = map snd (exposedById ++ exposedByName)
   unitInfo <- case exposedUnitInfos of
     info : _ -> pure info
     [] -> do

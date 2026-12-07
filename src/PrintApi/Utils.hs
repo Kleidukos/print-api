@@ -9,6 +9,8 @@ import Data.ByteString.Lazy (ByteString)
 import Data.ByteString.Lazy.Char8 qualified as ByteString
 import Data.Functor ((<&>))
 import System.Environment (lookupEnv)
+import System.Exit (exitWith)
+import System.IO (hPutStrLn, stderr)
 import System.Process qualified as Process (CmdSpec (..), showCommandForUser)
 import System.Process.Typed (ExitCode (..))
 import System.Process.Typed qualified as Process
@@ -47,8 +49,11 @@ cabalizedProcessHelper go ghcVersion exe args = do
   case exitCode of
     ExitSuccess -> pure stdOut
     ExitFailure int -> do
-      putStrLn $ "`" <> showCommandForUser pc <> "` exited with error code " <> show int
-      error $ ByteString.unpack stdErr
+      hPutStrLn stderr $ "`" <> showCommandForUser pc <> "` exited with error code " <> show int
+      -- The process already wrote its own error message. Show it as it is,
+      -- without a Haskell call stack, and keep the exit code.
+      ByteString.hPutStr stderr stdErr
+      exitWith (ExitFailure int)
 
 cabalizedProc
   :: Maybe String
